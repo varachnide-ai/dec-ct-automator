@@ -1,4 +1,4 @@
-name: Build Android Debug APK
+name: Build Signed Release APK & AAB
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  build-release:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -17,13 +17,12 @@ jobs:
 
       - name: Unpack project archive if present
         run: |
-          if [ ! -f build.gradle.kts ] && [ -f project_archive.b64.txt ]; then
+          if [ -f project_archive.b64.txt ]; then
             base64 -d project_archive.b64.txt > DecCtAutomator_Android_HeadlessChromium.zip
           fi
-          if [ ! -f build.gradle.kts ] && [ -f DecCtAutomator_Android_HeadlessChromium.zip ]; then
+          if [ -f DecCtAutomator_Android_HeadlessChromium.zip ]; then
             unzip -o DecCtAutomator_Android_HeadlessChromium.zip
             if [ -d DecCtAutomator ]; then
-              cp -rn DecCtAutomator/. . || true
               cp -rf DecCtAutomator/app .
               cp -f DecCtAutomator/build.gradle.kts DecCtAutomator/settings.gradle.kts DecCtAutomator/gradle.properties .
             fi
@@ -44,36 +43,73 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Prepare Release Keystore
+        env:
+          SECRET_KS_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          SECRET_STORE_PASS: ${{ secrets.RELEASE_STORE_PASS }}
+          SECRET_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.RELEASE_KEY_PASS }}
+        run: |
+          KS_PATH="/tmp/dec-ct-automator-release.p12"
+          if [ -n "$SECRET_KS_B64" ]; then
+            echo "$SECRET_KS_B64" | base64 -d > "$KS_PATH"
+            echo "RELEASE_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+            echo "RELEASE_STORE_PASS=$SECRET_STORE_PASS" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_ALIAS=${SECRET_KEY_ALIAS:-dec-ct-release}" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_PASS=${SECRET_KEY_PASS:-$SECRET_STORE_PASS}" >> "$GITHUB_ENV"
+            echo "KEYSTORE_MODE=repository-secret" >> "$GITHUB_ENV"
+          else
+            RAND_PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -v \
+              -keystore "$KS_PATH" \
+              -storetype PKCS12 \
+              -alias dec-ct-release \
+              -keyalg RSA \
+              -keysize 4096 \
+              -validity 10000 \
+              -storepass "$RAND_PASS" \
+              -keypass "$RAND_PASS" \
+              -dname "CN=DEC CT Automator, OU=Clinical Trials Automation, O=Ukraine CT Tools, L=Dnipro, C=UA"
+            echo "RELEASE_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+            echo "RELEASE_STORE_PASS=$RAND_PASS" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_ALIAS=dec-ct-release" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_PASS=$RAND_PASS" >> "$GITHUB_ENV"
+            echo "KEYSTORE_MODE=ephemeral-ci-rsa4096" >> "$GITHUB_ENV"
+          fi
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build Signed Release APK and AAB
+        run: gradle --no-daemon assembleRelease bundleRelease
 
-      - name: Generate SHA-256 Checksum
+      - name: Verify APK Signature & Generate Checksums
         run: |
-          cd app/build/outputs/apk/debug
-          mv app-debug.apk DecCtAutomator-debug.apk
-          sha256sum DecCtAutomator-debug.apk > DecCtAutomator-debug.apk.sha256
-          cat DecCtAutomator-debug.apk.sha256
+          mkdir -p release-dist
+          cp app/build/outputs/apk/release/app-release.apk release-dist/DecCtAutomator-v1.1.0-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab release-dist/DecCtAutomator-v1.1.0-release.aab
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs release-dist/DecCtAutomator-v1.1.0-release.apk
+          cd release-dist
+          sha256sum DecCtAutomator-v1.1.0-release.apk > DecCtAutomator-v1.1.0-release.apk.sha256
+          sha256sum DecCtAutomator-v1.1.0-release.aab > DecCtAutomator-v1.1.0-release.aab.sha256
+          ls -lh
+          cat DecCtAutomator-v1.1.0-release.apk.sha256
+          cat DecCtAutomator-v1.1.0-release.aab.sha256
 
-      - name: Upload APK Artifact
+      - name: Upload Signed Release Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DecCtAutomator-debug-apk
-          path: |
-            app/build/outputs/apk/debug/DecCtAutomator-debug.apk
-            app/build/outputs/apk/debug/DecCtAutomator-debug.apk.sha256
+          name: DecCtAutomator-v1.1.0-signed-release
+          path: release-dist/*
 
-      - name: Publish Latest Release
+      - name: Publish Signed Release v1.1.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: DecCtAutomator Debug APK (Latest)
+          tag_name: v1.1.0
+          name: DEC CT Automator v1.1.0 (Signed Release)
           body: |
-            Automated debug APK build for **DEC CT Automator** (Headless Chromium + Ukraine MoH/DEC & ClinicalTrials.gov SQLite database).
-          files: |
-            app/build/outputs/apk/debug/DecCtAutomator-debug.apk
-            app/build/outputs/apk/debug/DecCtAutomator-debug.apk.sha256name: Build Android Debug APK
+            Full R8-minified, zipaligned, v1+v2+v3 signed release build of **DEC CT Automator** (`ua.dec.ctautomator`, `versionCode 2`, `versionName 1.1.0`).
+            Includes Headless Chromium automation for `clinicaltrials.dec.gov.ua` and pre-populated Ukraine MoH/DEC + ClinicalTrials.gov v2 SQLite database (`dec_ukraine_ct.db`).
+          files: release-dist/*
