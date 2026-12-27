@@ -57,7 +57,6 @@ jobs:
             echo "RELEASE_STORE_PASS=$SECRET_STORE_PASS" >> "$GITHUB_ENV"
             echo "RELEASE_KEY_ALIAS=${SECRET_KEY_ALIAS:-dec-ct-release}" >> "$GITHUB_ENV"
             echo "RELEASE_KEY_PASS=${SECRET_KEY_PASS:-$SECRET_STORE_PASS}" >> "$GITHUB_ENV"
-            echo "KEYSTORE_MODE=repository-secret" >> "$GITHUB_ENV"
           else
             RAND_PASS="$(openssl rand -hex 24)"
             keytool -genkeypair -v \
@@ -74,7 +73,6 @@ jobs:
             echo "RELEASE_STORE_PASS=$RAND_PASS" >> "$GITHUB_ENV"
             echo "RELEASE_KEY_ALIAS=dec-ct-release" >> "$GITHUB_ENV"
             echo "RELEASE_KEY_PASS=$RAND_PASS" >> "$GITHUB_ENV"
-            echo "KEYSTORE_MODE=ephemeral-ci-rsa4096" >> "$GITHUB_ENV"
           fi
 
       - name: Setup Gradle
@@ -88,28 +86,31 @@ jobs:
       - name: Verify APK Signature & Generate Checksums
         run: |
           mkdir -p release-dist
-          cp app/build/outputs/apk/release/app-release.apk release-dist/DecCtAutomator-v1.1.0-release.apk
-          cp app/build/outputs/bundle/release/app-release.aab release-dist/DecCtAutomator-v1.1.0-release.aab
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs release-dist/DecCtAutomator-v1.1.0-release.apk
+          cp app/build/outputs/apk/release/app-release.apk release-dist/DecCtAutomator-v1.2.0-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab release-dist/DecCtAutomator-v1.2.0-release.aab
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs release-dist/DecCtAutomator-v1.2.0-release.apk
           cd release-dist
-          sha256sum DecCtAutomator-v1.1.0-release.apk > DecCtAutomator-v1.1.0-release.apk.sha256
-          sha256sum DecCtAutomator-v1.1.0-release.aab > DecCtAutomator-v1.1.0-release.aab.sha256
+          sha256sum DecCtAutomator-v1.2.0-release.apk > DecCtAutomator-v1.2.0-release.apk.sha256
+          sha256sum DecCtAutomator-v1.2.0-release.aab > DecCtAutomator-v1.2.0-release.aab.sha256
           ls -lh
-          cat DecCtAutomator-v1.1.0-release.apk.sha256
-          cat DecCtAutomator-v1.1.0-release.aab.sha256
+          cat DecCtAutomator-v1.2.0-release.apk.sha256
+          cat DecCtAutomator-v1.2.0-release.aab.sha256
 
       - name: Upload Signed Release Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DecCtAutomator-v1.1.0-signed-release
+          name: DecCtAutomator-v1.2.0-signed-release
           path: release-dist/*
 
-      - name: Publish Signed Release v1.1.0
+      - name: Publish Signed Release v1.2.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: DEC CT Automator v1.1.0 (Signed Release)
+          tag_name: v1.2.0
+          name: DEC CT Automator v1.2.0 (Signed Release — UI, Live API & Dev JSON)
           body: |
-            Full R8-minified, zipaligned, v1+v2+v3 signed release build of **DEC CT Automator** (`ua.dec.ctautomator`, `versionCode 2`, `versionName 1.1.0`).
-            Includes Headless Chromium automation for `clinicaltrials.dec.gov.ua` and pre-populated Ukraine MoH/DEC + ClinicalTrials.gov v2 SQLite database (`dec_ukraine_ct.db`).
+            Signed release **v1.2.0** (`versionCode 3`):
+            - Fixed Material button text contrast (white-on-color), outlined labeled inputs, edge-to-edge system bar insets, and scrollable selectable log console.
+            - Attached headless Chromium WebView to an invisible 1dp window host so Blink/V8 SPA hydration runs reliably on Android 14–16.
+            - Added compact field projection (`fields=...`, `pageSize=250`), `User-Agent`, crash-safe error handling, and **Test Live APIs** button to verify live `clinicaltrials.gov` API v2 + `clinicaltrials.dec.gov.ua` connectivity.
+            - Added **Developer Mode (Debug JSON)** switch with live pretty-printed diagnostic JSON (SQLite counts, HTTP probe results, intercepted DEC XHR/fetch calls, CT.gov sync telemetry) plus Refresh, Copy JSON, and Export File actions.
           files: release-dist/*
