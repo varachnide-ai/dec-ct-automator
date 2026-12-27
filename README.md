@@ -1,65 +1,53 @@
 # DEC CT Automator (`ua.dec.ctautomator`)
 
-Android companion app that fuses the **Ukraine DEC MoH Electronic Clinical Trials Register** (`https://clinicaltrials.dec.gov.ua`) with **ClinicalTrials.gov API v2** (`query.locn=Ukraine`) into a local SQLite database (`dec_ukraine_ct.db`), with a compact in-app Chromium browser, built-in Gemini analysis, Developer Mode Debug JSON, and a guided **Termux + Cloudflare Tunnel** HTTP bridge.
+Android companion app that fuses the **Ukraine DEC MoH Electronic Clinical Trials Register** (`https://clinicaltrials.dec.gov.ua`) with **ClinicalTrials.gov API v2** (`query.locn=Ukraine`) into a local SQLite database (`dec_ukraine_ct.db`), with a compact in-app Chromium browser, built-in Gemini analysis, Developer Mode Debug JSON, and a **Zero-Termux Built-in SSH Reverse Tunnel + Remote Developer/Debugger HTTP Bridge**.
 
 ## 1. Download & Install (Signed Release APK)
 
 Download the latest signed APK from [**Releases**](https://github.com/varachnide-ai/dec-ct-automator/releases/latest):
 
 ```text
-https://github.com/varachnide-ai/dec-ct-automator/releases/download/v1.4.0/DecCtAutomator-v1.4.0-release.apk
+https://github.com/varachnide-ai/dec-ct-automator/releases/download/v1.5.0/DecCtAutomator-v1.5.0-release.apk
 ```
 
-- **Important:** Uninstall any previous version before installing a new CI release (unless `RELEASE_*` signing secrets are configured in repository settings, each GitHub Actions build signs with a fresh ephemeral RSA-4096 keystore).
-- **Android install:** Tap the downloaded `.apk` and allow installation from your browser/file manager.
-- **Termux install:**
-  ```bash
-  curl -L -o ~/storage/downloads/DecCtAutomator.apk \
-    https://github.com/varachnide-ai/dec-ct-automator/releases/download/v1.4.0/DecCtAutomator-v1.4.0-release.apk
-  termux-open ~/storage/downloads/DecCtAutomator.apk
-  ```
+- **Important:** Uninstall any previous version before installing a new CI release (each GitHub Actions run uses a fresh ephemeral RSA-4096 signing key unless `RELEASE_*` secrets are configured).
 
-## 2. Core Workflow Inside the App
+## 2. Zero-Termux Built-in Remote Bridge (1 Toggle)
 
-1. **Small In-App Browser (`240dp`):** Visible by default at the top of the app (toggleable via **Hide / Show App Browser**). Includes a host-scoped TLS/SSL override strictly for `clinicaltrials.dec.gov.ua` to bypass Android `SSL_UNTRUSTED` (`primaryError=3`).
-2. **Sync ClinicalTrials.gov Ukraine Scope:** Tap **Sync CT.gov API** to pull all Ukraine studies (`OrgStudyId`, `SecondaryId`, sites, sponsors, phases, dates) into SQLite (`ctgov_ukraine_studies` & `ctgov_ukraine_sites`).
-3. **Fuse DEC Register by Study Identifier:** Tap **Fuse DEC via CT.gov Study IDs (Ukraine Scope)** to query `clinicaltrials.dec.gov.ua` Livewire 3 (`#f-code`) using unmatched `OrgStudyId` codes and join both sources in SQL view `v_fused_ukraine_trials`.
-4. **Developer Mode (Debug JSON):** Toggle **Developer Mode (Debug JSON)** at the bottom to inspect, copy, or export SQLite table counts, fusion stats, live endpoint probes, and last DEC run diagnostics.
-5. **In-App Gemini Analysis:** Enter your Gemini API key (stored locally in `SharedPreferences` on device only) and tap **Analyze w/ Gemini** (`gemini-2.5-flash`).
+No Termux, no root, and no external accounts are required:
 
-## 3. Guided Termux Connector (Expose Browser, SQL & Debug Log to Gemini)
+1. Toggle **Built-in Remote Bridge + Auto-Tunnel (No Termux)** ON.
+2. The app automatically starts:
+   - `BridgeForegroundService` (`dataSync` foreground notification to keep the socket awake when switching apps),
+   - `LocalBridgeServer` on `127.0.0.1:8765` with a fresh random 96-bit session token, and
+   - `InAppSshTunnel` (embedded `com.github.mwiede:jsch`) opening an outbound SSH reverse tunnel to `nokey@localhost.run` and auto-filling the live `https://<id>.app.lhr.life` URL in the app.
+3. Tap **Verify & Copy Live Bridge for Gemini** and paste the copied block into Gemini chat.
 
-Because `clinicaltrials.dec.gov.ua` can block or reset connections from cloud IPs outside Ukraine, the app includes a loopback-only (`127.0.0.1:8765`) token-authenticated HTTP JSON bridge with a **3-step guided Termux connector** built into the UI:
+*(Termux fallback buttons remain available inside the card if you ever prefer a custom tunnel.)*
 
-1. **Step 1 — Copy Termux Command:** Toggle **Local HTTP Bridge** ON (or tap **1. Copy Termux Cmd**, which auto-starts the bridge and copies an idempotent one-liner containing your random per-session token).
-2. **Step 2 — Launch Termux & Paste:** Tap **2. Open Termux** (if Termux isn't installed, the button opens the [F-Droid Termux page](https://f-droid.org/packages/com.termux/)). Paste the copied command and press **Enter**:
-   ```bash
-   command -v cloudflared >/dev/null 2>&1 || pkg install -y cloudflared && \
-     echo "=== DEC BRIDGE TOKEN: <SESSION_TOKEN> ===" && \
-     curl -s "http://127.0.0.1:8765/health?token=<SESSION_TOKEN>" && echo "" && \
-     cloudflared tunnel --url http://127.0.0.1:8765
-   ```
-3. **Step 3 — Verify & Copy for Gemini:** Copy the `https://<random>.trycloudflare.com` URL printed by Termux, paste it into box **3** in the app, and tap **3. Verify Tunnel & Copy Bridge for Gemini**. The app verifies `HTTP 200` on `/health` end-to-end and copies a ready-to-paste block with all endpoints.
-
-### Local HTTP Bridge Endpoints (`127.0.0.1:8765`)
+## 3. Remote Developer / Debugger HTTP Bridge Endpoints (`127.0.0.1:8765`)
 
 All endpoints require `?token=<SESSION_TOKEN>` or `Authorization: Bearer <SESSION_TOKEN>`:
 
-| Endpoint | Description |
+| Endpoint | Purpose |
 | :--- | :--- |
-| `GET /health` | App version, status, and `v_fused_ukraine_trials` fusion summary |
-| `GET /fused?q=<TERM>&limit=50` | Search fused Ukraine trials (NCT ID, Study ID, sponsor, title, DEC protocol code) |
-| `GET /sql?q=SELECT+...` | Execute a single read-only `SELECT` / `WITH` / `PRAGMA` / `EXPLAIN` query (max 500 rows) |
-| `GET /dec/fetch?path=/` | Fetch any path on `https://clinicaltrials.dec.gov.ua` through the device's local network |
-| `GET /debug` | Full Developer Debug JSON + recent live log lines |
+| `GET /health` | Version (`1.5.0`), status, fusion counts, and endpoint list |
+| `GET /fused?q=&limit=50` | Search `v_fused_ukraine_trials` (NCT ID, Study ID, DEC protocol) |
+| `GET /sql?q=SELECT+...` | Single read-only `SELECT` / `WITH` / `PRAGMA` / `EXPLAIN` query (max 500 rows) |
+| `GET /debug` | Full Developer Debug JSON + built-in tunnel URL + live log tail |
+| `GET /logs?tail=8000` | Current UI status + live log buffer tail |
+| `GET /exports` | List exported JSON files in app storage |
+| `GET /exports/get?file=<name>` | Pull full JSON content of an exported file |
+| `GET /dec/fetch?path=/` | Direct HTTPS proxy fetch of `clinicaltrials.dec.gov.ua` |
+| `GET /run/self_test` | Run on-device self-test suite (SQLite view, exports dir, live CT.gov + DEC probe) |
+| `GET /run/probe` | Remotely trigger live CT.gov + DEC HTTPS connectivity probe |
+| `GET /run/dec?code=<CODE>&prof=<ID>&mode=search` | Remotely drive in-app Chromium WebView + Livewire 3 and return captured JSON |
+| `GET /run/fuse?limit=5` | Remotely fuse `1..25` unmatched CT.gov Ukraine Study IDs against DEC |
+| `GET /run/ctgov_sync` | Remotely trigger full ClinicalTrials.gov API v2 Ukraine sync |
 
-### Security Model
-- Bridge binds strictly to `127.0.0.1` (never `0.0.0.0`).
-- Random 96-bit session token generated fresh every time the bridge starts.
-- `/sql` rejects write/DDL statements and multi-statement queries (`;`).
-- `/dec/fetch` and WebView SSL bypass are strictly restricted to `clinicaltrials.dec.gov.ua`.
-- Turn off the **Local HTTP Bridge** switch and stop `cloudflared` (`Ctrl+C`) in Termux when finished.
-
-## 4. Building via GitHub Actions
-
-Push an updated `project_archive.b64.txt` to `main` to automatically trigger `.github/workflows/build-apk.yml`, which decodes the source, compiles R8-minified `assembleRelease` + `bundleRelease`, verifies signatures with `apksigner verify`, generates SHA-256 checksums, and publishes the GitHub Release.
+## 4. Security Model
+- Loopback-only (`127.0.0.1:8765`), fresh 96-bit random token per session.
+- `/sql` strictly enforces single read-only queries (`SELECT`/`WITH`/`PRAGMA`/`EXPLAIN`, no semicolons).
+- `/exports/get` strictly validates basenames (no path traversal).
+- SSL override (`primaryError=3`) and `/dec/fetch` are strictly scoped to `clinicaltrials.dec.gov.ua`.
+- Toggle **Built-in Remote Bridge + Auto-Tunnel** OFF when finished to immediately close both the SSH tunnel and loopback server.
