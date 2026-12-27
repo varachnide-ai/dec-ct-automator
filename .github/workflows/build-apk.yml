@@ -17,6 +17,9 @@ jobs:
 
       - name: Unpack project archive if present
         run: |
+          if [ ! -f build.gradle.kts ] && [ -f project_archive.b64.txt ]; then
+            base64 -d project_archive.b64.txt > DecCtAutomator_Android_HeadlessChromium.zip
+          fi
           if [ ! -f build.gradle.kts ] && [ -f DecCtAutomator_Android_HeadlessChromium.zip ]; then
             unzip -o DecCtAutomator_Android_HeadlessChromium.zip
             if [ -d DecCtAutomator ]; then
