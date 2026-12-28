@@ -86,29 +86,29 @@ jobs:
       - name: Verify APK Signature & Generate Checksums
         run: |
           mkdir -p release-dist
-          cp app/build/outputs/apk/release/app-release.apk release-dist/DecCtAutomator-v1.6.1-release.apk
-          cp app/build/outputs/bundle/release/app-release.aab release-dist/DecCtAutomator-v1.6.1-release.aab
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs release-dist/DecCtAutomator-v1.6.1-release.apk
+          cp app/build/outputs/apk/release/app-release.apk release-dist/DecCtAutomator-v1.6.2-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab release-dist/DecCtAutomator-v1.6.2-release.aab
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs release-dist/DecCtAutomator-v1.6.2-release.apk
           cd release-dist
-          sha256sum DecCtAutomator-v1.6.1-release.apk > DecCtAutomator-v1.6.1-release.apk.sha256
-          sha256sum DecCtAutomator-v1.6.1-release.aab > DecCtAutomator-v1.6.1-release.aab.sha256
+          sha256sum DecCtAutomator-v1.6.2-release.apk > DecCtAutomator-v1.6.2-release.apk.sha256
+          sha256sum DecCtAutomator-v1.6.2-release.aab > DecCtAutomator-v1.6.2-release.aab.sha256
           ls -lh
-          cat DecCtAutomator-v1.6.1-release.apk.sha256
-          cat DecCtAutomator-v1.6.1-release.aab.sha256
+          cat DecCtAutomator-v1.6.2-release.apk.sha256
+          cat DecCtAutomator-v1.6.2-release.aab.sha256
 
       - name: Upload Signed Release Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DecCtAutomator-v1.6.1-signed-release
+          name: DecCtAutomator-v1.6.2-signed-release
           path: release-dist/*
 
-      - name: Publish Signed Release v1.6.1
+      - name: Publish Signed Release v1.6.2
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.1
-          name: DEC CT Automator v1.6.1 (Built-In Browser MoH PDF Collector, Zoom/CAPTCHA & Multi-AI)
+          tag_name: v1.6.2
+          name: DEC CT Automator v1.6.2 (Built-In Browser MoH PDF Collector, Zoom/CAPTCHA & Multi-AI)
           body: |
-            Signed release **v1.6.1** (`versionCode 17`):
+            Signed release **v1.6.2** (`versionCode 18`):
             - Fixed Material button text contrast (white-on-color), outlined labeled inputs, edge-to-edge system bar insets, and scrollable selectable log console.
             - Attached headless Chromium WebView to an invisible 1dp window host so Blink/V8 SPA hydration runs reliably on Android 14–16.
             - Added compact field projection (`fields=...`, `pageSize=250`), `User-Agent`, crash-safe error handling, and **Test Live APIs** button to verify live `clinicaltrials.gov` API v2 + `clinicaltrials.dec.gov.ua` connectivity.
