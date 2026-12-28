@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "spec_version": "1.6.0",
+  "spec_version": "1.6.1",
   "app": {
     "name": "DecCtAutomator",
     "package_id": "ua.dec.ctautomator",
-    "version_name": "1.6.0",
+    "version_name": "1.6.1",
     "version_code": 16,
     "purpose": "Loopback & tunneled Android Remote Dev/Debug Bridge providing UA-IP access to Ukraine DEC Clinical Trials Register, MoH Orders archive, ClinicalTrials.gov fusion SQLite DB, observable WebView browser, and Ukrainian medical registries (data.gov.ua CKAN v3 / NHSU / MoH License Register / optional Opendatabot & YouScore).",
     "repository": "https://github.com/varachnide-ai/dec-ct-automator",
