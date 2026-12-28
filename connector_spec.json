@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "spec_version": "1.6.0",
+  "app": {
+    "name": "DecCtAutomator",
+    "package_id": "ua.dec.ctautomator",
+    "version_name": "1.6.0",
+    "version_code": 16,
+    "purpose": "Loopback & tunneled Android Remote Dev/Debug Bridge providing UA-IP access to Ukraine DEC Clinical Trials Register, MoH Orders archive, ClinicalTrials.gov fusion SQLite DB, observable WebView browser, and Ukrainian medical registries (data.gov.ua CKAN v3 / NHSU / MoH License Register / optional Opendatabot & YouScore).",
+    "repository": "https://github.com/varachnide-ai/dec-ct-automator",
+    "raw_spec_url": "https://raw.githubusercontent.com/varachnide-ai/dec-ct-automator/main/connector_spec.json"
+  },
+  "connection": {
+    "base_url_template": "https://<TUNNEL_HOST>",
+    "local_loopback_default": "http://127.0.0.1:8765",
+    "tunnel_providers": [
+      "Built-in SSH tunnel (Serveo / localhost.run)",
+      "Cloudflare Quick Tunnel via Laptop Connector"
+    ],
+    "authentication": {
+      "required": true,
+      "type": "ephemeral_session_token",
+      "methods": [
+        {
+          "in": "query",
+          "name": "token",
+          "example": "https://<TUNNEL_HOST>/health?token=<SESSION_TOKEN>"
+        },
+        {
+          "in": "header",
+          "name": "Authorization",
+          "format": "Bearer <SESSION_TOKEN>"
+        }
+      ],
+      "unauthorized_status": 401
+    },
+    "recommended_agent_bootstrap_sequence": [
+      "1. GET /health?token=<TOKEN> to verify tunnel liveness, app version, SQLite counts, and configured registry/AI providers.",
+      "2. GET /run/self_test?token=<TOKEN> to validate on-device SQLite views, storage, and live UA-IP connectivity.",
+      "3. For async jobs (/registries/nhsu/sync, /run/moz_browser_collect, /run/global_reverse_lookup, /run/scrape_dec_catalog, /run/export_bundle), capture job_id and poll GET /jobs?id=<job_id>&token=<TOKEN> until status is 'done' or 'failed'."
+    ]
+  },
+  "endpoints": [
+    {
+      "path": "/health",
+      "method": "GET",
+      "category": "system",
+      "async": false,
+      "description": "Returns app version, SQLite fusion & MoH archive stats, AI provider status, UA registry config status, and full endpoint list.",
+      "params": {}
+    },
+    {
+      "path": "/run/self_test",
+      "method": "GET",
+      "category": "system",
+      "async": false,
+      "description": "Runs on-device diagnostics: SQLite view check, writable exports dir check, and live HTTP probes to ClinicalTrials.gov v2 and DEC Ukraine.",
+      "params": {}
+    },
+    {
+      "path": "/jobs",
+      "method": "GET",
+      "category": "system",
+      "async": false,
+      "description": "Lists all background jobs or returns status/result of a specific job.",
+      "params": {
+        "id": "Optional job_id returned by an async endpoint."
+      }
+    },
+    {
+      "path": "/debug",
+      "method": "GET",
+      "category": "system",
+      "async": false,
+      "description": "Returns full developer debug JSON including active tunnel URL and tail of live logs.",
+      "params": {}
+    },
+    {
+      "path": "/logs",
+      "method": "GET",
+      "category": "system",
+      "async": false,
+      "description": "Returns recent application log buffer.",
+      "params": {
+        "tail": "Optional integer char count (200..50000, default 8000)."
+      }
+    },
+    {
+      "path": "/sql",
+      "method": "GET",
+      "category": "database",
+      "async": false,
+      "description": "Executes a read-only SQLite SELECT/PRAGMA query against the on-device database (includes ua_nhsu_healthcare_entities, ua_edrpou_enrichments, moh_orders_trials, ctgov_ukraine_studies, moz_archive_*).",
+      "params": {
+        "q": "Required URL-encoded read-only SQL statement (e.g. SELECT * FROM ua_nhsu_healthcare_entities LIMIT 20)."
+      }
+    },
+    {
+      "path": "/fused",
+      "method": "GET",
+      "category": "database",
+      "async": false,
+      "description": "Queries v_fused_ukraine_trials joining ClinicalTrials.gov studies with Ukrainian DEC trials.",
+      "params": {
+        "q": "Optional substring filter.",
+        "limit": "Integer 1..500 (default 50)."
+      }
+    },
+    {
+      "path": "/dec_only",
+      "method": "GET",
+      "category": "database",
+      "async": false,
+      "description": "Lists DEC trials not yet linked to ClinicalTrials.gov.",
+      "params": {
+        "limit": "Integer 1..2000 (default 200).",
+        "offset": "Integer >= 0 (default 0)."
+      }
+    },
+    {
+      "path": "/registries/probe",
+      "method": "GET",
+      "category": "ua_medical_registries",
+      "async": false,
+      "description": "Probes live UA-IP reachability of data.gov.ua CKAN v3 (NHSU entities & contracts), nszu.gov.ua, moz.gov.ua/licenzijnij-reestr, api.ehealth.gov.ua (expected 401 MIS gate), opendatabot.ua, and youscore.com.ua.",
+      "params": {}
+    },
+    {
+      "path": "/registries/datagov/search",
+      "method": "GET",
+      "category": "ua_medical_registries",
+      "async": false,
+      "description": "Proxies data.gov.ua CKAN v3 package_search from the device's Ukrainian IP (free, no key).",
+      "params": {
+        "q": "URL-encoded search query (default: 'НСЗУ заклади охорони здоров'я').",
+        "rows": "Integer 1..50 (default 10)."
+      }
+    },
+    {
+      "path": "/registries/datagov/package",
+      "method": "GET",
+      "category": "ua_medical_registries",
+      "async": false,
+      "description": "Proxies data.gov.ua CKAN v3 package_show to inspect resource IDs, formats, datastore_active flags, and direct download URLs.",
+      "params": {
+        "id": "Dataset UUID (default: a1d554df-be4b-4d3f-8063-dd0db4d83ff5 for NHSU contracted healthcare entities; 6da6e500-e3c0-4a6a-9cb1-764582b531ee for active PMG contracts; 25a46db9-2f15-4302-9b59-9bd761c80f46 for NHSU payments)."
+      }
+    },
+    {
+      "path": "/registries/nhsu/sync",
+      "method": "GET",
+      "category": "ua_medical_registries",
+      "async": true,
+      "description": "Async job: fetches NHSU contracted healthcare entities from data.gov.ua (CKAN DataStore JSON with automatic CSV streaming fallback) and upserts them into SQLite table ua_nhsu_healthcare_entities.",
+      "params": {
+        "limit": "Integer 50..15000 (default 2000)."
+      }
+    },
+    {
+      "path": "/registries/edrpou",
+      "method": "GET",
+      "category": "ua_medical_registries",
+      "async": false,
+      "description": "Looks up a Ukrainian hospital/entity by 8-digit EDRPOU across local SQLite NHSU cache, local enrichment cache, and optionally Opendatabot or YouScore API if keys are configured.",
+      "params": {
+        "code": "8-digit EDRPOU (or 10-digit RNOKPP) code (alias: edrpou).",
+        "provider": "auto | opendatabot | youscore (default: auto)."
+      }
+    },
+    {
+      "path": "/registries/config",
+      "method": "GET",
+      "category": "ua_medical_registries",
+      "async": false,
+      "description": "Returns masked registry API configuration status and SQLite table counts, or saves optional Opendatabot / YouScore keys if passed as query params.",
+      "params": {
+        "opendatabot_key": "Optional Opendatabot API key to persist on device.",
+        "youscore_key": "Optional YouControl YouScore API key to persist on device."
+      }
+    },
+    {
+      "path": "/browser/open",
+      "method": "GET",
+      "category": "browser",
+      "async": false,
+      "description": "Opens a URL in the phone's observable Chromium WebView (Tab 1) using the device's Ukrainian IP.",
+      "params": {
+        "url": "URL-encoded https:// target URL."
+      }
+    },
+    {
+      "path": "/browser/state",
+      "method": "GET",
+      "category": "browser",
+      "async": false,
+      "description": "Returns current browser active state, URL, page title, operator_control pause flag, zoom_percent, and visible text_excerpt.",
+      "params": {}
+    },
+    {
+      "path": "/browser/control",
+      "method": "GET",
+      "category": "browser",
+      "async": false,
+      "description": "Pauses automation for manual operator CAPTCHA takeover or resumes AI control.",
+      "params": {
+        "mode": "pause | resume"
+      }
+    },
+    {
+      "path": "/run/forensic_relink",
+      "method": "GET",
+      "category": "clinical_trials",
+      "async": false,
+      "description": "Runs 5-tier Cyrillic/Latin homoglyph normalization and relinks DEC trials to ClinicalTrials.gov NCT IDs.",
+      "params": {}
+    },
+    {
+      "path": "/run/global_reverse_lookup",
+      "method": "GET",
+      "category": "clinical_trials",
+      "async": true,
+      "description": "Async job: runs Tier-5 global ClinicalTrials.gov v2 reverse lookup for unlinked DEC protocol codes.",
+      "params": {
+        "limit": "Integer 1..200 (default 50)."
+      }
+    },
+    {
+      "path": "/run/moz_browser_collect",
+      "method": "GET",
+      "category": "moh_archive",
+      "async": true,
+      "description": "Async job: collects historical MoH clinical trial orders via built-in browser.",
+      "params": {
+        "start": "YYYY-MM-DD (default 2015-01-01).",
+        "end": "YYYY-MM-DD (default 2020-12-28).",
+        "max_orders": "Integer 1..500 (default 250)."
+      }
+    },
+    {
+      "path": "/moz/status",
+      "method": "GET",
+      "category": "moh_archive",
+      "async": false,
+      "description": "Returns progress and DB stats of the MoH browser collector.",
+      "params": {}
+    },
+    {
+      "path": "/moz/stop",
+      "method": "GET",
+      "category": "moh_archive",
+      "async": false,
+      "description": "Stops an active MoH browser collection run.",
+      "params": {}
+    },
+    {
+      "path": "/moz/export",
+      "method": "GET",
+      "category": "moh_archive",
+      "async": false,
+      "description": "Exports collected MoH archive records to JSON in the device exports folder.",
+      "params": {}
+    },
+    {
+      "path": "/ai/providers",
+      "method": "GET",
+      "category": "ai",
+      "async": false,
+      "description": "Lists configured on-device AI connectors (Gemini, OpenAI, Claude, DeepSeek, Custom) with masked key status.",
+      "params": {}
+    },
+    {
+      "path": "/ai/ask",
+      "method": "GET",
+      "category": "ai",
+      "async": true,
+      "description": "Async job: runs an analytical prompt against the configured on-device AI provider using fused DB context.",
+      "params": {
+        "provider": "gemini | openai | claude | deepseek | custom",
+        "prompt": "URL-encoded prompt text."
+      }
+    },
+    {
+      "path": "/exports",
+      "method": "GET",
+      "category": "exports",
+      "async": false,
+      "description": "Lists generated export bundles in the app's external files/exports directory.",
+      "params": {}
+    },
+    {
+      "path": "/exports/download",
+      "method": "GET",
+      "category": "exports",
+      "async": false,
+      "description": "Downloads a raw binary export file (.zip, .tar.gz, .json, .csv, .xlsx).",
+      "params": {
+        "file": "Exact filename returned by /exports."
+      }
+    },
+    {
+      "path": "/run/export_bundle",
+      "method": "GET",
+      "category": "exports",
+      "async": true,
+      "description": "Async job: exports fused tables to CSV + XLSX packaged as .zip and .tar.gz.",
+      "params": {}
+    }
+  ],
+  "sqlite_key_tables": [
+    "ua_nhsu_healthcare_entities",
+    "ua_edrpou_enrichments",
+    "moh_orders_trials",
+    "ctgov_ukraine_studies",
+    "ctgov_ukraine_sites",
+    "moz_archive_orders",
+    "moz_archive_trials",
+    "moz_archive_sites_pi",
+    "v_fused_ukraine_trials",
+    "v_dec_only_not_in_ctgov"
+  ],
+  "security_notes": [
+    "Never commit live session tokens or commercial API keys (Opendatabot/YouScore) into Git repositories.",
+    "The Android HTTP server binds strictly to loopback 127.0.0.1:8765 and is exposed externally only while the user explicitly enables the tunnel."
+  ]
+}
